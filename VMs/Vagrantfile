@@ -1,0 +1,94 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+Vagrant.configure("2") do |config|
+  # Common configuration for all VMs
+  config.vm.box = "generic/alpine318"
+  config.vm.box_version = "4.3.12"
+  
+  # Pre-generated cluster IDs (one per environment)
+  DEV_CLUSTER_ID = "Nv1oNOfsSziPm5aDjpRTxg"
+  PROD_CLUSTER_ID = "9ZiwT0fbRfyUUidryAyUZg"
+  
+  # Dev environment - 3 broker cluster
+  (1..3).each do |i|
+    config.vm.define "kafka-dev-#{i}" do |node|
+      node.vm.hostname = "kafka-dev-#{i}"
+      
+      # Private network with static IPs (accessible from host)
+      ip = "192.168.50.#{10 + i}"
+      node.vm.network "private_network",
+        ip: ip,
+        libvirt__network_name: "kafka-dev-network",
+        libvirt__dhcp_enabled: false
+      
+      # Port forwarding for Kafka (different host ports for external access)
+      node.vm.network "forwarded_port", guest: 9092, host: 9090 + i, host_ip: "0.0.0.0"
+      
+      # Libvirt provider (KVM)
+      node.vm.provider "libvirt" do |lv|
+        lv.memory = 2048
+        lv.cpus = 2
+        lv.driver = "kvm"
+      end
+      
+      # VirtualBox provider (alternative - requires disabling KVM)
+      node.vm.provider "virtualbox" do |vb|
+        vb.name = "kafka-dev-#{i}"
+        vb.memory = "2048"
+        vb.cpus = 2
+      end
+      
+      # Provisioning script
+      host_port = 9090 + i
+      node.vm.provision "shell", path: "provision-kafka.sh", env: {
+        "KAFKA_ENV" => "dev",
+        "KAFKA_NODE_ID" => "#{i}",
+        "KAFKA_CLUSTER_ID" => DEV_CLUSTER_ID,
+        "KAFKA_ADVERTISED_LISTENERS" => "PLAINTEXT://192.168.1.77:#{host_port}",
+        "KAFKA_CONTROLLER_QUORUM_VOTERS" => "1@192.168.50.11:9093,2@192.168.50.12:9093,3@192.168.50.13:9093"
+      }
+    end
+  end
+  
+  # Prod environment - 3 broker cluster
+  (1..3).each do |i|
+    config.vm.define "kafka-prod-#{i}" do |node|
+      node.vm.hostname = "kafka-prod-#{i}"
+      
+      # Private network with static IPs (accessible from host)
+      ip = "192.168.50.#{20 + i}"
+      node.vm.network "private_network",
+        ip: ip,
+        libvirt__network_name: "kafka-dev-network",
+        libvirt__dhcp_enabled: false
+      
+      # Port forwarding for Kafka (different host ports for external access)
+      node.vm.network "forwarded_port", guest: 9092, host: 9093 + i, host_ip: "0.0.0.0"
+      
+      # Libvirt provider (KVM)
+      node.vm.provider "libvirt" do |lv|
+        lv.memory = 2048
+        lv.cpus = 2
+        lv.driver = "kvm"
+      end
+      
+      # VirtualBox provider (alternative - requires disabling KVM)
+      node.vm.provider "virtualbox" do |vb|
+        vb.name = "kafka-prod-#{i}"
+        vb.memory = "2048"
+        vb.cpus = 2
+      end
+      
+      # Provisioning script
+      host_port = 9093 + i
+      node.vm.provision "shell", path: "provision-kafka.sh", env: {
+        "KAFKA_ENV" => "prod",
+        "KAFKA_NODE_ID" => "#{i}",
+        "KAFKA_CLUSTER_ID" => PROD_CLUSTER_ID,
+        "KAFKA_ADVERTISED_LISTENERS" => "PLAINTEXT://192.168.1.77:#{host_port}",
+        "KAFKA_CONTROLLER_QUORUM_VOTERS" => "1@192.168.50.21:9093,2@192.168.50.22:9093,3@192.168.50.23:9093"
+      }
+    end
+  end
+end

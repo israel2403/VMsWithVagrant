@@ -1,0 +1,19 @@
+# Vagrant
+.vagrant/
+*.box
+ubuntu-*-console.log
+
+# VirtualBox
+*.vdi
+*.vmdk
+
+# Logs
+*.log
+
+# SSH keys
+*.key
+*.pem
+
+# Temporary files
+*.tmp
+*~
